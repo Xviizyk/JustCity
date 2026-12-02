@@ -56,4 +56,6 @@ public partial class Structure(string buildingName, int buildCost, byte rank, by
         Chemistry,
         Military
     }
+
+    public Structure() : this(string.Empty, 0, 0, 0, 0) { }
 }

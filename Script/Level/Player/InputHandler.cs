@@ -8,7 +8,7 @@ public partial class InputHandler : Node
 {
     private static readonly StringName ActionBuild = "lmb";
     private static readonly StringName ActionCameraPan = "mmb";
-    private static readonly StringName ActionCancelOrPan = "rmb";
+    private static readonly StringName ActionOpenContextWindow = "rmb";
     private static readonly StringName ActionLanesIncrease = "lanes_increase";
     private static readonly StringName ActionLanesDecrease = "lanes_decrease";
     private static readonly StringName ActionUndo = "undo";
@@ -21,6 +21,7 @@ public partial class InputHandler : Node
     private static readonly StringName ActionToggleDebug = "debug";
     private static readonly StringName ActionShift = "shift";
     private static readonly StringName ActionAlt = "alt";
+    private static readonly StringName ActionCtrl = "ctrl";
     private static readonly StringName ActionTool1 = "tool_1";
     private static readonly StringName ActionTool2 = "tool_2";
     private static readonly StringName ActionTool3 = "tool_3";
@@ -42,13 +43,20 @@ public partial class InputHandler : Node
     [ExportGroup("Keys")]
     [Export] public bool IsShifting = false;
     [Export] public bool IsAlting = false;
+    [Export] public bool IsCtrling = false;
 
-    private bool _rightDown;
-    private bool _rightPanned;
-    private Vector2 _rightStart;
+    private bool _panDown;
+    private bool _panned;
+    private Vector2 _panStart;
+    private Vector2 _panAccum;
+
+    private bool LmbMovement => this.CurrentConfigData()?.LBMMovement ?? true;
+    private StringName BuildAction => LmbMovement ? ActionCameraPan : ActionBuild;
+    private StringName PanAction => LmbMovement ? ActionBuild : ActionCameraPan;
 
     public override void _Process(double delta)
     {
+        if (PlayerMovement == null) return;
         PlayerMovement.VerticalDirection = "None";
         PlayerMovement.HorizontalDirection = "None";
         if (Input.IsActionPressed(ActionMoveUp)) PlayerMovement.VerticalDirection = "Up";
@@ -59,79 +67,54 @@ public partial class InputHandler : Node
 
     public override void _Input(InputEvent @event)
     {
-        if (@event.IsActionPressed(ActionLanesIncrease))
+        UpdateModifiers(@event);
+        if (Builder == null || PlayerMovement == null) return;
+
+        if (Builder.Active && @event.IsActionPressed(ActionLanesIncrease))
         {
             Builder.ChangeLanes(1);
             GetViewport().SetInputAsHandled();
             return;
         }
-        if (@event.IsActionPressed(ActionLanesDecrease))
+        if (Builder.Active && @event.IsActionPressed(ActionLanesDecrease))
         {
             Builder.ChangeLanes(-1);
             GetViewport().SetInputAsHandled();
             return;
         }
 
-        if (this.CurrentConfigData().LBMMovement)
-        {
-            if (@event.IsActionPressed(ActionCancelOrPan)) Builder.BuildPressed();
-            else if (@event.IsActionReleased(ActionCancelOrPan)) Builder.BuildReleased();
+        if (@event.IsActionReleased(BuildAction)) Builder.BuildReleased();
+        else if (@event.IsActionReleased(PanAction)) EndPan();
 
-            else if (@event.IsActionPressed(ActionBuild))
-            {
-                _rightDown = true;
-                _rightPanned = false;
-                _rightStart = (@event as InputEventMouse)?.Position ?? GetViewport().GetMousePosition();
-            }
-            else if (@event.IsActionReleased(ActionBuild))
-            {
-                _rightDown = false;
-                PlayerMovement.IsMoving = false;
-                if (!_rightPanned) Builder.Back();
-            }
-        }
-        else
-        {
-            if (@event.IsActionPressed(ActionBuild)) Builder.BuildPressed();
-            else if (@event.IsActionReleased(ActionBuild)) Builder.BuildReleased();
-
-            else if (@event.IsActionPressed(ActionCancelOrPan))
-            {
-                _rightDown = true;
-                _rightPanned = false;
-                _rightStart = (@event as InputEventMouse)?.Position ?? GetViewport().GetMousePosition();
-            }
-            else if (@event.IsActionReleased(ActionCancelOrPan))
-            {
-                _rightDown = false;
-                PlayerMovement.IsMoving = false;
-                if (!_rightPanned) Builder.Back();
-            }
-        }
-
-        if (@event.IsActionPressed(ActionCameraPan)) PlayerMovement.IsMoving = true;
-        else if (@event.IsActionReleased(ActionCameraPan)) PlayerMovement.IsMoving = false;
-        else if (@event.IsActionPressed(ActionShift)) IsShifting = true;
-        else if (@event.IsActionPressed(ActionAlt)) IsAlting = true;
-        else if (@event.IsActionReleased(ActionShift)) IsShifting = false;
-        else if (@event.IsActionReleased(ActionAlt)) IsAlting = false;
-
-        if (@event is InputEventMouseButton { Pressed: true } mb) PlayerMovement.Zoom(mb);
-        if (@event is InputEventMouseMotion motion)
-        {
-            if (_rightDown && !_rightPanned && motion.Position.DistanceTo(_rightStart) > PanThreshold)
-            {
-                _rightPanned = true;
-                PlayerMovement.IsMoving = true;
-            }
-            if (PlayerMovement.IsMoving) PlayerMovement.MoveCamera(motion);
-        }
+        if (@event is InputEventMouseMotion motion) OnMotion(motion);
     }
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (@event.IsActionPressed(ActionRedo, exactMatch: true) && this.IsDebug()) { Builder.Redo(); MarkHandled(); return; }
-        if (@event.IsActionPressed(ActionUndo, exactMatch: true) && this.IsDebug()) { Builder.Undo(); MarkHandled(); return; }
+        if (Builder == null || PlayerMovement == null) return;
+
+        if (@event.IsActionPressed(BuildAction))
+        {
+            Builder.BuildPressed();
+            return;
+        }
+        if (@event.IsActionPressed(PanAction))
+        {
+            _panDown = true;
+            _panned = false;
+            _panAccum = Vector2.Zero;
+            _panStart = (@event as InputEventMouse)?.Position ?? GetViewport().GetMousePosition();
+            return;
+        }
+        if (@event is InputEventMouseButton { Pressed: true } mb &&
+            (mb.ButtonIndex == MouseButton.WheelUp || mb.ButtonIndex == MouseButton.WheelDown))
+        {
+            PlayerMovement.Zoom(mb);
+            return;
+        }
+
+        if (@event.IsActionPressed(ActionRedo, exactMatch: true)) { Builder.Redo(); MarkHandled(); return; }
+        if (@event.IsActionPressed(ActionUndo, exactMatch: true)) { Builder.Undo(); MarkHandled(); return; }
         if (@event.IsActionPressed(ActionEscape)) { Builder.Escape(); return; }
         if (@event.IsActionPressed(ActionToggleClear)) { Builder.ToggleClear(); return; }
         if (@event.IsActionPressed(ActionToggleParallel)) { Builder.ToggleParallel(); return; }
@@ -147,6 +130,54 @@ public partial class InputHandler : Node
             if (@event.IsActionPressed(ActionTool5)) { Builder.Type = BuildType.Smooth; return; }
             if (@event.IsActionPressed(ActionTool6)) { Builder.Type = BuildType.Smart; return; }
         }
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationApplicationFocusOut || what == NotificationWMWindowFocusOut)
+        {
+            IsShifting = false;
+            IsAlting = false;
+            IsCtrling = false;
+            _panDown = false;
+            _panned = false;
+            PlayerMovement?.IsMoving = false;
+            if (Builder != null && Builder.Clearing) Builder.Cancel();
+        }
+    }
+
+    private void UpdateModifiers(InputEvent e)
+    {
+        if (e.IsActionPressed(ActionShift)) IsShifting = true;
+        else if (e.IsActionReleased(ActionShift)) IsShifting = false;
+        if (e.IsActionPressed(ActionAlt)) IsAlting = true;
+        else if (e.IsActionReleased(ActionAlt)) IsAlting = false;
+        if (e.IsActionPressed(ActionCtrl)) IsCtrling = true;
+        else if (e.IsActionReleased(ActionCtrl)) IsCtrling = false;
+    }
+
+    private void EndPan()
+    {
+        if (!_panDown) return;
+        _panDown = false;
+        PlayerMovement.IsMoving = false;
+        if (!_panned) Builder.Back();
+    }
+
+    private void OnMotion(InputEventMouseMotion motion)
+    {
+        if (_panDown && !_panned)
+        {
+            _panAccum += motion.Relative;
+            if (motion.Position.DistanceTo(_panStart) > PanThreshold)
+            {
+                _panned = true;
+                PlayerMovement.IsMoving = true;
+                PlayerMovement.MoveCamera(new InputEventMouseMotion { Position = motion.Position, Relative = _panAccum });
+            }
+            return;
+        }
+        if (PlayerMovement.IsMoving) PlayerMovement.MoveCamera(motion);
     }
 
     private void MarkHandled() => GetViewport().SetInputAsHandled();

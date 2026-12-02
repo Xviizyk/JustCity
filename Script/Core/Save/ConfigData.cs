@@ -10,6 +10,9 @@ public partial class ConfigData : Resource
     [Export] public bool SmoothMovement { get; set; }
     [Export] public CursorType CurrentCursor = 0;
 
+    [ExportGroup("Graphycs")]
+    [Export] public bool MSAAEnabled = false;
+
     public ConfigData(bool lbmMovement, bool smoothMovement)
     {
         LBMMovement = lbmMovement;

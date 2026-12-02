@@ -1,0 +1,34 @@
+[gd_scene format=3 uid="uid://cw7c418u352ug"]
+
+[ext_resource type="SpriteFrames" uid="uid://deq27bipiek62" path="res://Resources/Textures/Splash/Nocore-games-logo-full.tres" id="1_l4lnp"]
+[ext_resource type="PackedScene" uid="uid://d1i3eh32ja61f" path="res://Scenes/Gameplay/Level.tscn" id="2_v1ybv"]
+[ext_resource type="Script" uid="uid://bh3omfhu1jthq" path="res://Script/Level/Splash/Splash.cs" id="2_y83ar"]
+[ext_resource type="Shader" uid="uid://bbvc62ra653yv" path="res://Resources/Shaders/Splash/Splash.gdshader" id="4_v1ybv"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_v1ybv"]
+shader = ExtResource("4_v1ybv")
+shader_parameter/color = Color(0.894, 0.894, 0.894, 1)
+
+[node name="Splash" type="Node2D" unique_id=292324303 node_paths=PackedStringArray("Logo", "LogoDissapering")]
+script = ExtResource("2_y83ar")
+MainMenuScene = ExtResource("2_v1ybv")
+Logo = NodePath("Logo")
+LogoDissapering = NodePath("CanvasLayer/LogoDissapearer")
+DissapearingDuration = 3.0
+
+[node name="Logo" type="AnimatedSprite2D" parent="." unique_id=1204991600]
+position = Vector2(965, 551)
+sprite_frames = ExtResource("1_l4lnp")
+autoplay = "default"
+frame = 287
+frame_progress = 1.0
+
+[node name="CanvasLayer" type="CanvasLayer" parent="." unique_id=1618086430]
+
+[node name="LogoDissapearer" type="ColorRect" parent="CanvasLayer" unique_id=583759794]
+material = SubResource("ShaderMaterial_v1ybv")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2

@@ -9,17 +9,21 @@ public static class Utils
     public static string Tr(string text)
     {
         string trText = TranslationServer.Translate(text);
-        if (Core.Instance.IsDebug) ExtendedPrint($"Translated: {text} -> {trText}");
+        if (Core.Instance?.IsDebug == true) ExtendedPrint($"Translated: {text} -> {trText}");
         return trText;
     }
 
     public static void ExtendedPrint(string text, [CallerMemberName] string method = "", [CallerLineNumber] int line = 0, Exception e = null)
     {
-        int h = Core.Instance.CurrentSaveData.PlayTime.Hours;
-        int m = Core.Instance.CurrentSaveData.PlayTime.Minutes;
-        int s = Core.Instance.CurrentSaveData.PlayTime.Seconds;
+        var pt = Core.Instance?.CurrentSaveData?.PlayTime;
+        int d = pt?.Days ?? 0;
+        int h = pt?.Hours ?? 0;
+        int m = pt?.Minutes ?? 0;
+        int s = pt?.Seconds ?? 0;
         string error = e == null ? "info" : "error";
-        string message = $"{method}:{line} | {h}:{m}:{s} | {error}: ";
-        GD.Print(message + text);
+        string time = d > 0 ? $"{d}d {h:D2}:{m:D2}:{s:D2}" : $"{h:D2}:{m:D2}:{s:D2}";
+        string message = $"{method}:{line} | {time} | {error}: {text}";
+        if (e != null) message += $" | {e}";
+        GD.Print(message);
     }
 }

@@ -1,3 +1,5 @@
+// test class / not in use
+
 using Godot;
 using JustCity.Script.Core;
 using JustCity.Script.Level.Landscape;
@@ -15,6 +17,8 @@ public partial class TestSomething : Node
 
     public override void _Process(double delta)
     {
-        if (this.IsDebug()) this.CurrentSaveData().Balance += 1;
+        if (!this.IsDebug()) return;
+        var save = this.CurrentSaveData();
+        save?.Balance += 60.0 * delta;
     }
 }

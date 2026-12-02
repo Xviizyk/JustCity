@@ -1,5 +1,4 @@
 using System;
-using System.Security;
 using Godot;
 using JustCity.Script.Core;
 using JustCity.Script.Core.Save;
@@ -52,21 +51,28 @@ public partial class Movement : Node
 
     public override void _Ready()
     {
+        if (Camera == null) return;
         ConfigData cd = this.CurrentConfigData();
         SaveData sd = this.CurrentSaveData();
-        _smoothMovement = cd.SmoothMovement;
-        LBMIsMain = cd.LBMMovement;
-        Camera.Position = sd.Position;
-        Camera.Zoom = sd.Zoom;
-        _targetPosition = sd.Position;
+        if (cd != null)
+        {
+            _smoothMovement = cd.SmoothMovement;
+            LBMIsMain = cd.LBMMovement;
+        }
 
-        float z = Mathf.Max(sd.Zoom.X, 0.001f);
-        float lvl = ZoomLevels - Mathf.Log(z) / Mathf.Log(ZoomPower);
+        Vector2 startPos = sd?.Position ?? Vector2.Zero;
+        float z = Mathf.Max(sd?.Zoom.X ?? 1f, 0.001f);
+        Camera.Position = startPos;
+        Camera.Zoom = new Vector2(z, z);
+        _targetPosition = startPos;
+
+        float lvl = ZoomLevels - Mathf.Log(z / 3f) / Mathf.Log(ZoomPower);
         _currentZoomLevel = _larpZoomLevel = Mathf.Clamp(lvl, 1f, ZoomLevels);
     }
 
     public override void _Process(double delta)
     {
+        if (Camera == null) return;
         if (CanMove)
         {
             TrackDrag();
@@ -77,17 +83,27 @@ public partial class Movement : Node
         }
         if (CanZoom) SmoothZoom(delta);
 
-        this.CurrentSaveData().Position = Camera.Position;
-        this.CurrentSaveData().Zoom = Camera.Zoom;
+        SaveData sd = this.CurrentSaveData();
+        if (sd != null)
+        {
+            sd.Position = Camera.Position;
+            sd.Zoom = Camera.Zoom;
+        }
     }
 
     public void MoveCamera(InputEventMouseMotion motion)
     {
+        if (Camera == null || Camera.Zoom.X <= 0.0001f || Camera.Zoom.Y <= 0.0001f) return;
+        ulong now = Time.GetTicksMsec();
+        if (!_wasMoving)
+        {
+            _dragVel = Vector2.Zero;
+            _lastMoveMs = now;
+        }
         Vector2 move = motion.Relative / Camera.Zoom;
         Camera.Position -= move;
         _targetPosition = Camera.Position;
 
-        ulong now = Time.GetTicksMsec();
         float dt = Mathf.Clamp((now - _lastMoveMs) / 1000f, 0.001f, 0.05f);
         _lastMoveMs = now;
         _dragVel = _dragVel.Lerp(-move / dt, 0.4f);
@@ -96,6 +112,7 @@ public partial class Movement : Node
 
     public void Zoom(InputEventMouseButton mb)
     {
+        if (!CanZoom) return;
         if (mb.ButtonIndex == MouseButton.WheelUp) _larpZoomLevel = Math.Clamp(_larpZoomLevel + 1, 1, ZoomLevels);
         if (mb.ButtonIndex == MouseButton.WheelDown) _larpZoomLevel = Math.Clamp(_larpZoomLevel - 1, 1, ZoomLevels);
     }
@@ -136,10 +153,12 @@ public partial class Movement : Node
         else if (VerticalDirection == "Down") dir.Y += 1f;
         if (HorizontalDirection == "Left") dir.X -= 1f;
         else if (HorizontalDirection == "Right") dir.X += 1f;
+        if (dir == Vector2.Zero) return;
 
         _inertia = Vector2.Zero;
-        float speed = KeyboardSpeed * (InputHandlerer.IsShifting ? 2.5f : 1f);
-        Vector2 move = dir.Normalized() * speed * (float)delta / Camera.Zoom.X;
+        bool shifting = InputHandlerer != null && InputHandlerer.IsShifting;
+        float speed = KeyboardSpeed * (shifting ? 2.5f : 1f);
+        Vector2 move = dir.Normalized() * speed * (float)delta / Mathf.Max(Camera.Zoom.X, 0.001f);
         if (_smoothMovement) _targetPosition += move;
         else
         {
@@ -187,8 +206,13 @@ public partial class Movement : Node
             _currentZoomLevel = Mathf.Lerp(_currentZoomLevel, _larpZoomLevel, l);
         }
 
-        float z = Mathf.Pow(ZoomPower, ZoomLevels - _currentZoomLevel) * 3;
+        float z = Mathf.Max(0.001f, Mathf.Pow(ZoomPower, ZoomLevels - _currentZoomLevel) * 3f);
         if (Mathf.IsEqualApprox(Camera.Zoom.X, z)) return;
+        if (Camera.Zoom.X <= 0.0001f || Camera.Zoom.Y <= 0.0001f || !CanMove)
+        {
+            Camera.Zoom = new Vector2(z, z);
+            return;
+        }
 
         Viewport vp = GetViewport();
         Vector2 before = Camera.Position + (vp.GetMousePosition() - vp.GetVisibleRect().Size / 2f) / Camera.Zoom;

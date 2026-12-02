@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using JustCity.Script.Level.Building.Road.Graph;
 
@@ -10,11 +11,11 @@ public partial class SaveData : Resource
     [Export] public GameTime PlayTime { get; set; } = new GameTime();
     [Export] public Vector2 Position { get; set; } = new Vector2(0, 0);
     [Export] public Vector2 Zoom { get; set; } = new Vector2(1, 1);
-    [Export] public float Balance { get; set; } = 0.0f;
+    [Export] public double Balance { get; set; } = 0.0;
     [Export] public RoadGraph RoadNetwork { get; set; } = new RoadGraph();
     [Export] public Seed Seed { get; set; } = new Seed();
 
-    public SaveData(Version version, GameTime playtime, Vector2 position, Vector2 zoom, float balance, RoadGraph roadNetwork, Seed seed)
+    public SaveData(Version version, GameTime playtime, Vector2 position, Vector2 zoom, double balance, RoadGraph roadNetwork, Seed seed)
     {
         Version = version;
         PlayTime = playtime;

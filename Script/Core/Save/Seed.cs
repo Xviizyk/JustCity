@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 namespace JustCity.Script.Core.Save;
@@ -9,7 +10,7 @@ public partial class Seed : Resource
 
     public Seed()
     {
-        Value = (ulong)GD.RandRange(0L, long.MaxValue);
+        Value = BitConverter.ToUInt64(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8));
     }
 
     public Seed(ulong seed)

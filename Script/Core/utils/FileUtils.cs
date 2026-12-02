@@ -14,9 +14,36 @@ public static class FileUtils
     private static readonly byte[] Magic = "XV.STUDIOS.JUST.CITY"u8.ToArray();
     private static readonly byte[] Key = SHA256.HashData(Encoding.UTF8.GetBytes("TetoDayo"));
     private const int NonceSize = 12, TagSize = 16;
+    private static string? baseDir;
 
     private static string Resolve(string path)
     {
+        string dir = BaseDir();
+        bool isDebug = Core.Instance?.IsDebug ?? false;
+        string full = Path.GetFullPath(Path.Combine(dir, (isDebug ? "tmp/" : "") + path));
+        string rel = Path.GetRelativePath(dir, full);
+        if (rel == ".." || rel.StartsWith(".." + Path.DirectorySeparatorChar)) throw new UnauthorizedAccessException("File is corrupted");
+        return full;
+    }
+
+    private static bool IsWritable(string dir)
+    {
+        try
+        {
+            string probe = Path.Combine(dir, ".write_test_" + Guid.NewGuid().ToString("N"));
+            File.WriteAllBytes(probe, []);
+            File.Delete(probe);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static string BaseDir()
+    {
+        if (baseDir != null) return baseDir;
         bool editor = OS.HasFeature("editor");
         string dir;
         if (editor) dir = ProjectSettings.GlobalizePath("res://");
@@ -25,13 +52,12 @@ public static class FileUtils
             string? exeDir = Path.GetDirectoryName(OS.GetExecutablePath());
             if (string.IsNullOrEmpty(exeDir)) throw new InvalidOperationException("File is corrupted");
             dir = exeDir;
+            if (OS.GetName() == "macOS") dir = Path.Combine(dir, "../../..");
         }
-        if (!editor && OS.GetName() == "macOS") dir = Path.Combine(dir, "../../..");
         dir = Path.GetFullPath(dir);
-        string full = Path.GetFullPath(Path.Combine(dir, (Core.Instance.IsDebug ? "tmp/" : "") + path));
-        string rel = Path.GetRelativePath(dir, full);
-        if (rel == ".." || rel.StartsWith(".." + Path.DirectorySeparatorChar)) throw new UnauthorizedAccessException("File is corrupted");
-        return full;
+        if (!IsWritable(dir)) dir = Path.GetFullPath(OS.GetUserDataDir());
+        baseDir = dir;
+        return dir;
     }
 
     public static Stream OpenAppend(string path)
@@ -62,18 +88,13 @@ public static class FileUtils
         string full = Resolve(path);
         if (!File.Exists(full)) return null;
         byte[] data = File.ReadAllBytes(full);
-        if (Core.Instance.IsDebug)
-        {
-            string content = Encoding.UTF8.GetString(data);
-            GD.Print(content);
-        }
-        if (!data.AsSpan().StartsWith(Magic)) return data;
-        return Decrypt(data.AsSpan(Magic.Length));
+        byte[] result = data.AsSpan().StartsWith(Magic) ? Decrypt(data.AsSpan(Magic.Length)) : data;
+        return result;
     }
 
     public static void Save(string path, byte[] data, bool encrypt = true)
     {
-        if (Core.Instance.IsDebug) encrypt = false;
+        if (Core.Instance?.IsDebug == true) encrypt = false;
         string full = Resolve(path);
         string? dir = Path.GetDirectoryName(full);
         if (string.IsNullOrEmpty(dir)) throw new InvalidOperationException("File is corrupted");
